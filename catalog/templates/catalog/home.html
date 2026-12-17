@@ -1,0 +1,38 @@
+{% extends "catalog/base.html" %}
+
+{% block title %}Главная — SkyShop{% endblock %}
+
+{% block content %}
+<div class="p-5 mb-4 bg-white rounded-3 shadow-sm">
+    <h1 class="display-5 fw-bold">Добро пожаловать в SkyShop</h1>
+    <p class="lead mb-0">Учебный интернет-магазин на Django: каталог товаров, удобный поиск и доставка.</p>
+</div>
+
+<h2 class="h4 mb-3">Товары</h2>
+
+<div class="row g-4">
+    {% for product in products %}
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm">
+                {% if product.image %}
+                    <img src="{{ product.image.url }}" class="card-img-top" alt="{{ product.name }}"
+                         style="height: 180px; object-fit: cover;">
+                {% else %}
+                    <div class="bg-secondary-subtle d-flex align-items-center justify-content-center text-muted"
+                         style="height: 180px;">Нет изображения</div>
+                {% endif %}
+                <div class="card-body d-flex flex-column">
+                    <h3 class="h5 card-title">{{ product.name }}</h3>
+                    <p class="card-text text-muted">{{ product.description|truncatechars:100 }}</p>
+                    <p class="fs-5 fw-semibold mb-3">{{ product.price }} ₽</p>
+                    <a class="btn btn-primary mt-auto" href="{% url 'catalog:product_detail' product.pk %}">Подробнее</a>
+                </div>
+            </div>
+        </div>
+    {% empty %}
+        <div class="col-12">
+            <p class="text-muted">Товаров пока нет. Добавьте первый товар через форму.</p>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

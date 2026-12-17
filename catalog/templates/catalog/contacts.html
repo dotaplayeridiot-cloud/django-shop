@@ -1,0 +1,49 @@
+{% extends "catalog/base.html" %}
+
+{% block title %}Контакты — SkyShop{% endblock %}
+
+{% block content %}
+<h1 class="mb-4">Контакты</h1>
+<p class="lead text-muted">Свяжитесь с нами удобным способом — мы отвечаем ежедневно с 9:00 до 21:00.</p>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Телефон</h2>
+                <p class="mb-0"><a href="tel:+78005553535">+7 (800) 555-35-35</a></p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Почта</h2>
+                <p class="mb-0"><a href="mailto:hello@skyshop.ru">hello@skyshop.ru</a></p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Адрес</h2>
+                <p class="mb-0">Москва, ул. Примерная, 1, офис 10</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <h2 class="h4 mb-3">Реквизиты</h2>
+        <dl class="row mb-0">
+            <dt class="col-sm-3">ООО «Скайшоп»</dt>
+            <dd class="col-sm-9">ИНН 0000000000, КПП 000000000</dd>
+            <dt class="col-sm-3">Юридический адрес</dt>
+            <dd class="col-sm-9">Москва, ул. Примерная, 1</dd>
+            <dt class="col-sm-3">Поддержка</dt>
+            <dd class="col-sm-9 mb-0">Круглосуточно в чате и по почте</dd>
+        </dl>
+    </div>
+</div>
+{% endblock %}
