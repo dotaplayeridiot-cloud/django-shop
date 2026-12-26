@@ -180,8 +180,10 @@ class ProductAccessTests(TestCase):
         self.assertRedirects(response, f"/users/login/?next=/products/{self.product.pk}/delete/")
 
     def test_authorized_user_has_access(self) -> None:
-        """Авторизованный пользователь открывает управление товарами."""
+        """Авторизованный пользователь открывает управление своими товарами."""
         user = User.objects.create_user(username="buyer@example.com", email="buyer@example.com", password="secret12345")
+        self.product.owner = user
+        self.product.save(update_fields=["owner"])
         self.client.force_login(user)
 
         for url in (

@@ -1,9 +1,14 @@
 """Тесты приложения blog: CRUD, счётчик просмотров и фильтр публикаций."""
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 
 from blog.models import BlogPost
+
+User = get_user_model()
 
 
 class BlogPostModelTests(TestCase):
@@ -81,6 +86,15 @@ class BlogPostDetailTests(TestCase):
 class BlogPostCrudTests(TestCase):
     """Проверки создания, редактирования и удаления статей."""
 
+    def setUp(self) -> None:
+        """Создать контент-менеджера и авторизовать его."""
+        call_command("create_groups")
+        self.user = User.objects.create_user(
+            username="content@example.com", email="content@example.com", password="secret12345"
+        )
+        self.user.groups.add(Group.objects.get(name="Контент-менеджер"))
+        self.client.force_login(self.user)
+
     def test_create_post(self) -> None:
         """Создание статьи ведёт на страницу новой статьи."""
         response = self.client.post(
@@ -122,3 +136,53 @@ class BlogPostCrudTests(TestCase):
         self.assertEqual(reverse("blog:post_create"), "/blogs/create/")
         self.assertEqual(reverse("blog:post_update", args=[post.pk]), f"/blogs/{post.pk}/edit/")
         self.assertEqual(reverse("blog:post_delete", args=[post.pk]), f"/blogs/{post.pk}/delete/")
+
+
+class BlogAccessTests(TestCase):
+    """Проверки доступа к управлению блогом."""
+
+    def setUp(self) -> None:
+        """Создать группы и статьи."""
+        call_command("create_groups")
+        self.post = BlogPost.objects.create(title="Статья", content="Текст", is_published=True)
+
+    def _user(self, email: str, group: str | None = None) -> object:
+        """Создать пользователя, при необходимости добавить в группу."""
+        user = User.objects.create_user(username=email, email=email, password="secret12345")
+        if group:
+            user.groups.add(Group.objects.get(name=group))
+        return user
+
+    def test_anonymous_cannot_create_post(self) -> None:
+        """Анонимный пользователь не может создавать статьи."""
+        response = self.client.get(reverse("blog:post_create"))
+
+        self.assertEqual(response.status_code, 302)
+
+    def test_regular_user_cannot_create_post(self) -> None:
+        """Обычный пользователь получает 403."""
+        self.client.force_login(self._user("regular@example.com"))
+
+        response = self.client.get(reverse("blog:post_create"))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_product_moderator_cannot_manage_blog(self) -> None:
+        """Модератор продуктов не имеет доступа к блогу."""
+        self.client.force_login(self._user("moderator2@example.com", "Модератор продуктов"))
+
+        response = self.client.get(reverse("blog:post_create"))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_content_manager_can_manage_blog(self) -> None:
+        """Контент-менеджер открывает создание и редактирование статей."""
+        self.client.force_login(self._user("manager@example.com", "Контент-менеджер"))
+
+        for url in (
+            reverse("blog:post_create"),
+            reverse("blog:post_update", args=[self.post.pk]),
+            reverse("blog:post_delete", args=[self.post.pk]),
+        ):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, url)

@@ -4,11 +4,14 @@ from io import StringIO
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 
 from catalog.models import Category, Product
+
+User = get_user_model()
 
 
 def create_logged_in_user(test_case: TestCase) -> object:
@@ -99,8 +102,10 @@ class CatalogModelsTests(TestCase):
         self.assertTrue(admin.site.is_registered(Product))
 
         product_admin = admin.site._registry[Product]
-        self.assertEqual(product_admin.list_display, ("id", "name", "price", "category"))
-        self.assertEqual(product_admin.list_filter, ("category",))
+        self.assertEqual(
+            product_admin.list_display, ("id", "name", "price", "category", "owner", "is_published")
+        )
+        self.assertEqual(product_admin.list_filter, ("category", "is_published"))
         self.assertEqual(product_admin.search_fields, ("name", "description"))
 
 
@@ -183,7 +188,7 @@ class ProductCreateTests(TestCase):
 
     def setUp(self) -> None:
         """Создать пользователя и категорию для формы."""
-        create_logged_in_user(self)
+        self.user = create_logged_in_user(self)
         self.category = Category.objects.create(name="Ноутбуки", description="ПК")
 
     def test_form_page(self) -> None:
@@ -245,6 +250,22 @@ class ProductCreateTests(TestCase):
         self.assertIn("form-control", content)
         self.assertIn("form-select", content)
 
+    def test_create_sets_owner(self) -> None:
+        """При создании владельцем становится текущий пользователь."""
+        self.client.post(
+            reverse("catalog:product_create"),
+            {
+                "name": "Новый товар",
+                "description": "Описание товара",
+                "category": self.category.pk,
+                "price": "100.00",
+            },
+        )
+
+        product = Product.objects.get(name="Новый товар")
+        self.assertEqual(product.owner, self.user)
+        self.assertFalse(product.is_published)
+
 
 class ProductValidationTests(TestCase):
     """Проверки запрещённых слов и цены в форме продукта."""
@@ -296,13 +317,14 @@ class ProductUpdateDeleteTests(TestCase):
 
     def setUp(self) -> None:
         """Создать пользователя, категорию и товар."""
-        create_logged_in_user(self)
+        self.user = create_logged_in_user(self)
         self.category = Category.objects.create(name="Ноутбуки", description="ПК")
         self.product = Product.objects.create(
             name="IdeaPad 5",
             description="Ноутбук для учёбы",
             category=self.category,
             price="64999.00",
+            owner=self.user,
         )
 
     def test_update_page(self) -> None:
@@ -343,3 +365,147 @@ class ProductUpdateDeleteTests(TestCase):
 
         self.assertRedirects(response, reverse("catalog:home"))
         self.assertFalse(Product.objects.filter(pk=self.product.pk).exists())
+
+
+class ProductModerationTests(TestCase):
+    """Права владельца и модератора на изменение, удаление и публикацию."""
+
+    def setUp(self) -> None:
+        """Создать владельца, постороннего пользователя, модератора и товар."""
+        self.category = Category.objects.create(name="Смартфоны", description="Телефоны")
+        self.owner = User.objects.create_user(
+            username="owner@example.com", email="owner@example.com", password="secret12345"
+        )
+        self.stranger = User.objects.create_user(
+            username="stranger@example.com", email="stranger@example.com", password="secret12345"
+        )
+        self.moderator = User.objects.create_user(
+            username="moderator@example.com", email="moderator@example.com", password="secret12345"
+        )
+
+        call_command("create_groups")
+        self.moderator.groups.add(Group.objects.get(name="Модератор продуктов"))
+
+        self.product = Product.objects.create(
+            name="Galaxy S25",
+            description="Флагманский смартфон",
+            category=self.category,
+            price="79999.00",
+            owner=self.owner,
+            is_published=True,
+        )
+
+    def test_product_is_unpublished_by_default(self) -> None:
+        """По умолчанию новый продукт не опубликован."""
+        product = Product.objects.create(
+            name="Новый", description="Описание", category=self.category, price="10.00"
+        )
+
+        self.assertFalse(product.is_published)
+        self.assertIsNone(product.owner)
+
+    def test_custom_permission_exists(self) -> None:
+        """У модели объявлено право can_unpublish_product."""
+        codes = [code for code, _ in Product._meta.permissions]
+
+        self.assertIn("can_unpublish_product", codes)
+
+    def test_owner_can_edit(self) -> None:
+        """Владелец открывает форму редактирования."""
+        self.client.force_login(self.owner)
+
+        response = self.client.get(reverse("catalog:product_update", args=[self.product.pk]))
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_stranger_cannot_edit(self) -> None:
+        """Посторонний пользователь получает 403."""
+        self.client.force_login(self.stranger)
+
+        response = self.client.get(reverse("catalog:product_update", args=[self.product.pk]))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_stranger_cannot_delete(self) -> None:
+        """Посторонний пользователь не может удалить товар."""
+        self.client.force_login(self.stranger)
+
+        response = self.client.post(reverse("catalog:product_delete", args=[self.product.pk]))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(Product.objects.filter(pk=self.product.pk).exists())
+
+    def test_moderator_can_edit_foreign_product(self) -> None:
+        """Модератор редактирует чужой товар."""
+        self.client.force_login(self.moderator)
+
+        response = self.client.get(reverse("catalog:product_update", args=[self.product.pk]))
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_moderator_can_delete_foreign_product(self) -> None:
+        """Модератор удаляет чужой товар."""
+        self.client.force_login(self.moderator)
+
+        response = self.client.post(reverse("catalog:product_delete", args=[self.product.pk]))
+
+        self.assertRedirects(response, reverse("catalog:home"))
+        self.assertFalse(Product.objects.filter(pk=self.product.pk).exists())
+
+    def test_moderator_can_unpublish(self) -> None:
+        """Модератор снимает товар с публикации."""
+        self.client.force_login(self.moderator)
+
+        response = self.client.post(reverse("catalog:product_unpublish", args=[self.product.pk]))
+
+        self.assertRedirects(response, f"/products/{self.product.pk}/")
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.is_published)
+
+    def test_moderator_can_publish(self) -> None:
+        """Модератор публикует товар."""
+        self.product.is_published = False
+        self.product.save(update_fields=["is_published"])
+        self.client.force_login(self.moderator)
+
+        response = self.client.post(reverse("catalog:product_publish", args=[self.product.pk]))
+
+        self.assertRedirects(response, f"/products/{self.product.pk}/")
+        self.product.refresh_from_db()
+        self.assertTrue(self.product.is_published)
+
+    def test_stranger_cannot_unpublish(self) -> None:
+        """Без права can_unpublish_product публикацию снять нельзя."""
+        self.client.force_login(self.stranger)
+
+        response = self.client.post(reverse("catalog:product_unpublish", args=[self.product.pk]))
+
+        self.assertEqual(response.status_code, 403)
+        self.product.refresh_from_db()
+        self.assertTrue(self.product.is_published)
+
+    def test_owner_sees_edit_button(self) -> None:
+        """Владелец видит кнопки редактирования и удаления."""
+        self.client.force_login(self.owner)
+
+        response = self.client.get(f"/products/{self.product.pk}/")
+
+        self.assertContains(response, "Редактировать")
+        self.assertContains(response, "Удалить")
+
+    def test_stranger_does_not_see_edit_button(self) -> None:
+        """Посторонний не видит кнопок редактирования и удаления."""
+        self.client.force_login(self.stranger)
+
+        response = self.client.get(f"/products/{self.product.pk}/")
+
+        self.assertNotContains(response, "Редактировать")
+        self.assertNotContains(response, "Снять с публикации")
+
+    def test_moderator_sees_unpublish_button(self) -> None:
+        """Модератор видит кнопку снятия с публикации."""
+        self.client.force_login(self.moderator)
+
+        response = self.client.get(f"/products/{self.product.pk}/")
+
+        self.assertContains(response, "Снять с публикации")
