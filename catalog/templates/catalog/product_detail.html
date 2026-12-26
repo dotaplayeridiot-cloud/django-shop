@@ -26,11 +26,36 @@
         <p class="text-muted small">
             Категория: {{ product.category }}<br>
             Добавлен: {{ product.created_at|date:"d.m.Y H:i" }}<br>
-            Изменён: {{ product.updated_at|date:"d.m.Y H:i" }}
+            Изменён: {{ product.updated_at|date:"d.m.Y H:i" }}<br>
+            Владелец: {% if product.owner %}{{ product.owner.email }}{% else %}не указан{% endif %}<br>
+            Статус:
+            {% if product.is_published %}
+                <span class="badge bg-success">опубликован</span>
+            {% else %}
+                <span class="badge bg-secondary">не опубликован</span>
+            {% endif %}
         </p>
+
         <a class="btn btn-outline-secondary" href="{% url 'catalog:home' %}">Вернуться на главную</a>
-        <a class="btn btn-outline-primary" href="{% url 'catalog:product_update' product.pk %}">Редактировать</a>
-        <a class="btn btn-outline-danger" href="{% url 'catalog:product_delete' product.pk %}">Удалить</a>
+
+        {% if user == product.owner or perms.catalog.can_unpublish_product %}
+            <a class="btn btn-outline-primary" href="{% url 'catalog:product_update' product.pk %}">Редактировать</a>
+            <a class="btn btn-outline-danger" href="{% url 'catalog:product_delete' product.pk %}">Удалить</a>
+        {% endif %}
+
+        {% if perms.catalog.can_unpublish_product %}
+            {% if product.is_published %}
+                <form method="post" action="{% url 'catalog:product_unpublish' product.pk %}" class="d-inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-warning">Снять с публикации</button>
+                </form>
+            {% else %}
+                <form method="post" action="{% url 'catalog:product_publish' product.pk %}" class="d-inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-success">Опубликовать</button>
+                </form>
+            {% endif %}
+        {% endif %}
     </div>
 </div>
 {% endblock %}

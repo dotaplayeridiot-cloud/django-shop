@@ -1,14 +1,25 @@
 """Контроллеры блога на CBV."""
 
-from typing import Any, Optional
+from typing import Optional
 
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import F, QuerySet
-from django.http import HttpRequest, HttpResponse
 from django.urls import reverse, reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from blog.forms import BlogPostForm
 from blog.models import BlogPost
+
+CONTENT_MANAGER_GROUP = "Контент-менеджер"
+
+
+class ContentManagerMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Доступ к управлению блогом только для контент-менеджеров."""
+
+    def test_func(self) -> bool:
+        """Проверить, что пользователь входит в группу контент-менеджеров."""
+        user = self.request.user
+        return user.is_superuser or user.groups.filter(name=CONTENT_MANAGER_GROUP).exists()
 
 
 class BlogPostListView(ListView):
@@ -38,8 +49,8 @@ class BlogPostDetailView(DetailView):
         return post
 
 
-class BlogPostCreateView(CreateView):
-    """Создание новой статьи блога."""
+class BlogPostCreateView(ContentManagerMixin, CreateView):
+    """Создание статьи блога контент-менеджером."""
 
     model = BlogPost
     form_class = BlogPostForm
@@ -50,8 +61,8 @@ class BlogPostCreateView(CreateView):
         return reverse("blog:post_detail", kwargs={"pk": self.object.pk})
 
 
-class BlogPostUpdateView(UpdateView):
-    """Редактирование статьи блога."""
+class BlogPostUpdateView(ContentManagerMixin, UpdateView):
+    """Редактирование статьи блога контент-менеджером."""
 
     model = BlogPost
     form_class = BlogPostForm
@@ -62,13 +73,9 @@ class BlogPostUpdateView(UpdateView):
         return reverse("blog:post_detail", kwargs={"pk": self.object.pk})
 
 
-class BlogPostDeleteView(DeleteView):
-    """Удаление статьи блога."""
+class BlogPostDeleteView(ContentManagerMixin, DeleteView):
+    """Удаление статьи блога контент-менеджером."""
 
     model = BlogPost
     template_name = "blog/post_confirm_delete.html"
     success_url = reverse_lazy("blog:post_list")
-
-    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        """Показать страницу подтверждения удаления."""
-        return super().get(request, *args, **kwargs)
