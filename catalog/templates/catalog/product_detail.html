@@ -29,6 +29,8 @@
             Изменён: {{ product.updated_at|date:"d.m.Y H:i" }}
         </p>
         <a class="btn btn-outline-secondary" href="{% url 'catalog:home' %}">Вернуться на главную</a>
+        <a class="btn btn-outline-primary" href="{% url 'catalog:product_update' product.pk %}">Редактировать</a>
+        <a class="btn btn-outline-danger" href="{% url 'catalog:product_delete' product.pk %}">Удалить</a>
     </div>
 </div>
 {% endblock %}
