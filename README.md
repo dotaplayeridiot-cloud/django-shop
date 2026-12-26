@@ -11,6 +11,9 @@
 - Форма добавления товара с валидацией и сохранением в базу.
 - Общий шаблон `base.html` (хедер, подвал, стили) и подшаблон меню
   `includes/navbar.html`.
+- Блог: статьи с превью, полный CRUD на CBV, счётчик просмотров и фильтр
+  опубликованных записей.
+- Все контроллеры каталога и блога реализованы на CBV.
 - Страница контактов с телефонами, почтой, адресом и реквизитами.
 - Вёрстка на Bootstrap 5 (подключается по CDN).
 - Модели `Category` и `Product`, подключённые к PostgreSQL.
@@ -37,6 +40,19 @@
 │   │   ├── product_detail.html
 │   │   ├── product_form.html
 │   │   └── contacts.html
+│   ├── admin.py
+│   ├── forms.py
+│   ├── models.py
+│   ├── tests.py
+│   ├── urls.py
+│   └── views.py
+├── blog                # приложение блога
+│   ├── migrations/0001_initial.py
+│   ├── templates/blog
+│   │   ├── post_list.html
+│   │   ├── post_detail.html
+│   │   ├── post_form.html
+│   │   └── post_confirm_delete.html
 │   ├── admin.py
 │   ├── forms.py
 │   ├── models.py
@@ -77,6 +93,9 @@ python manage.py runserver
 - `http://127.0.0.1:8000/products/<pk>/` — страница товара;
 - `http://127.0.0.1:8000/products/create/` — добавление товара;
 - `http://127.0.0.1:8000/contacts/` — контакты;
+- `http://127.0.0.1:8000/blogs/` — список статей блога;
+- `http://127.0.0.1:8000/blogs/<pk>/` — статья;
+- `http://127.0.0.1:8000/blogs/create/` — новая статья;
 - `http://127.0.0.1:8000/admin/` — админка Django.
 
 ## Модели
@@ -116,6 +135,22 @@ python manage.py runserver
 - `Category`: в списке `id` и `name`.
 - `Product`: в списке `id`, `name`, `price`, `category`; фильтр по категории;
   поиск по `name` и `description`.
+
+## Блог
+
+Приложение `blog` содержит модель `BlogPost`: заголовок, содержимое, превью,
+дата создания, признак публикации и количество просмотров. Для записей
+реализован полный CRUD на CBV:
+
+- `BlogPostListView` — список статей, `get_queryset` оставляет только
+  опубликованные;
+- `BlogPostDetailView` — статья, `get_object` увеличивает счётчик просмотров;
+- `BlogPostCreateView` — создание статьи;
+- `BlogPostUpdateView` — редактирование, после сохранения редирект на статью;
+- `BlogPostDeleteView` — удаление с подтверждением.
+
+Шаблоны блога наследуют `catalog/base.html` и используют общее меню
+`includes/navbar.html`. Маршруты подключены по префиксу `blogs/`.
 
 ## Django shell
 

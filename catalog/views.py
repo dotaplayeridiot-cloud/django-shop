@@ -1,39 +1,41 @@
-"""Контроллеры приложения catalog."""
+"""Контроллеры приложения catalog на CBV."""
 
-from django.contrib import messages
-from django.http import HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.generic import CreateView, DetailView, ListView, TemplateView
 
 from catalog.forms import ProductForm
 from catalog.models import Product
 
 
-def home(request: HttpRequest) -> HttpResponse:
-    """Показать главную страницу со списком товаров."""
-    products = Product.objects.all()
-    return render(request, "catalog/home.html", {"products": products})
+class ProductListView(ListView):
+    """Главная страница со списком товаров."""
+
+    model = Product
+    template_name = "catalog/home.html"
+    context_object_name = "products"
 
 
-def contacts(request: HttpRequest) -> HttpResponse:
-    """Показать страницу с контактной информацией."""
-    return render(request, "catalog/contacts.html")
+class ContactsView(TemplateView):
+    """Страница с контактной информацией."""
+
+    template_name = "catalog/contacts.html"
 
 
-def product_detail(request: HttpRequest, pk: int) -> HttpResponse:
-    """Показать подробную информацию о товаре по его pk."""
-    product = get_object_or_404(Product, pk=pk)
-    return render(request, "catalog/product_detail.html", {"product": product})
+class ProductDetailView(DetailView):
+    """Подробная информация о товаре."""
+
+    model = Product
+    template_name = "catalog/product_detail.html"
+    context_object_name = "product"
 
 
-def product_create(request: HttpRequest) -> HttpResponse:
-    """Показать и обработать форму создания товара."""
-    if request.method == "POST":
-        form = ProductForm(request.POST, request.FILES)
-        if form.is_valid():
-            product = form.save()
-            messages.success(request, f"Товар «{product.name}» добавлен")
-            return redirect("catalog:product_detail", pk=product.pk)
-    else:
-        form = ProductForm()
+class ProductCreateView(CreateView):
+    """Создание товара через форму."""
 
-    return render(request, "catalog/product_form.html", {"form": form})
+    model = Product
+    form_class = ProductForm
+    template_name = "catalog/product_form.html"
+
+    def get_success_url(self) -> str:
+        """После сохранения открыть страницу созданного товара."""
+        return reverse("catalog:product_detail", kwargs={"pk": self.object.pk})
