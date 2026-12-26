@@ -108,3 +108,117 @@ class LoadTestDataCommandTests(TestCase):
         self.assertFalse(Category.objects.filter(name="Старая категория").exists())
         self.assertEqual(Product.objects.filter(category__name="Смартфоны").count(), 2)
         self.assertIn("Загружено категорий: 4", output.getvalue())
+
+
+class ProductPagesTests(TestCase):
+    """Проверки списка товаров и страницы товара."""
+
+    def setUp(self) -> None:
+        """Создать категорию и товар с длинным описанием."""
+        self.category = Category.objects.create(name="Смартфоны", description="Телефоны")
+        self.product = Product.objects.create(
+            name="Galaxy S25",
+            description="Флагманский смартфон " * 10,
+            category=self.category,
+            price="79999.00",
+        )
+
+    def test_home_lists_products(self) -> None:
+        """На главной товары выводятся циклом со ссылкой на страницу товара."""
+        response = self.client.get(reverse("catalog:home"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Galaxy S25")
+        self.assertContains(response, reverse("catalog:product_detail", args=[self.product.pk]))
+
+    def test_home_truncates_description(self) -> None:
+        """Описание в карточке обрезается до 100 символов."""
+        response = self.client.get(reverse("catalog:home"))
+        content = response.content.decode()
+
+        self.assertNotIn(self.product.description, content)
+        self.assertIn("…", content)
+
+    def test_product_detail(self) -> None:
+        """Страница товара показывает название, описание и цену."""
+        response = self.client.get(f"/products/{self.product.pk}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "catalog/product_detail.html")
+        self.assertContains(response, "Galaxy S25")
+        self.assertContains(response, "79999,00")
+        self.assertContains(response, "Вернуться на главную")
+
+    def test_product_detail_not_found(self) -> None:
+        """Несуществующий товар даёт 404."""
+        response = self.client.get("/products/9999/")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_base_template_and_navbar(self) -> None:
+        """Все страницы используют базовый шаблон с общим меню."""
+        for url in ("/", "/contacts/", f"/products/{self.product.pk}/", "/products/create/"):
+            response = self.client.get(url)
+            template_names = [template.name for template in response.templates]
+
+            self.assertIn("catalog/base.html", template_names)
+            self.assertContains(response, "Добавить товар")
+
+
+class ProductCreateTests(TestCase):
+    """Проверки формы создания товара."""
+
+    def setUp(self) -> None:
+        """Создать категорию для формы."""
+        self.category = Category.objects.create(name="Ноутбуки", description="ПК")
+
+    def test_form_page(self) -> None:
+        """Форма доступна по адресу и содержит обязательные поля."""
+        response = self.client.get(reverse("catalog:product_create"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "catalog/product_form.html")
+        self.assertContains(response, "Сохранить")
+
+    def test_create_product(self) -> None:
+        """Корректная форма сохраняет товар и ведёт на его страницу."""
+        response = self.client.post(
+            reverse("catalog:product_create"),
+            {
+                "name": "IdeaPad 5",
+                "description": "Ноутбук для учёбы и работы",
+                "category": self.category.pk,
+                "price": "64999.00",
+            },
+        )
+
+        product = Product.objects.get(name="IdeaPad 5")
+        self.assertRedirects(response, f"/products/{product.pk}/")
+        self.assertEqual(product.category, self.category)
+
+    def test_invalid_price(self) -> None:
+        """Нулевая цена не проходит валидацию и товар не создаётся."""
+        response = self.client.post(
+            reverse("catalog:product_create"),
+            {
+                "name": "IdeaPad 5",
+                "description": "Ноутбук для учёбы",
+                "category": self.category.pk,
+                "price": "0",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Цена должна быть больше нуля")
+        self.assertFalse(Product.objects.filter(name="IdeaPad 5").exists())
+
+    def test_empty_fields(self) -> None:
+        """Пустые название и описание не проходят валидацию."""
+        response = self.client.post(
+            reverse("catalog:product_create"),
+            {"name": "", "description": "", "category": self.category.pk, "price": "100.00"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Обязательное поле")
+        self.assertEqual(Product.objects.count(), 0)
