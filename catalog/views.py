@@ -1,5 +1,6 @@
 """Контроллеры приложения catalog на CBV."""
 
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse, reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, TemplateView, UpdateView
 
@@ -8,7 +9,7 @@ from catalog.models import Product
 
 
 class ProductListView(ListView):
-    """Главная страница со списком товаров."""
+    """Главная страница со списком товаров, доступна всем."""
 
     model = Product
     template_name = "catalog/home.html"
@@ -21,16 +22,16 @@ class ContactsView(TemplateView):
     template_name = "catalog/contacts.html"
 
 
-class ProductDetailView(DetailView):
-    """Подробная информация о товаре."""
+class ProductDetailView(LoginRequiredMixin, DetailView):
+    """Подробная информация о товаре — только для авторизованных."""
 
     model = Product
     template_name = "catalog/product_detail.html"
     context_object_name = "product"
 
 
-class ProductCreateView(CreateView):
-    """Создание товара через форму."""
+class ProductCreateView(LoginRequiredMixin, CreateView):
+    """Создание товара — только для авторизованных."""
 
     model = Product
     form_class = ProductForm
@@ -41,8 +42,8 @@ class ProductCreateView(CreateView):
         return reverse("catalog:product_detail", kwargs={"pk": self.object.pk})
 
 
-class ProductUpdateView(UpdateView):
-    """Редактирование товара через форму."""
+class ProductUpdateView(LoginRequiredMixin, UpdateView):
+    """Редактирование товара — только для авторизованных."""
 
     model = Product
     form_class = ProductForm
@@ -53,8 +54,8 @@ class ProductUpdateView(UpdateView):
         return reverse("catalog:product_detail", kwargs={"pk": self.object.pk})
 
 
-class ProductDeleteView(DeleteView):
-    """Удаление товара с подтверждением."""
+class ProductDeleteView(LoginRequiredMixin, DeleteView):
+    """Удаление товара — только для авторизованных."""
 
     model = Product
     template_name = "catalog/product_confirm_delete.html"
