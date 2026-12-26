@@ -209,7 +209,7 @@ class ProductCreateTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Цена должна быть больше нуля")
+        self.assertContains(response, "Цена не может быть отрицательной или равной нулю")
         self.assertFalse(Product.objects.filter(name="IdeaPad 5").exists())
 
     def test_empty_fields(self) -> None:
@@ -222,3 +222,108 @@ class ProductCreateTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Обязательное поле")
         self.assertEqual(Product.objects.count(), 0)
+
+    def test_form_fields_are_styled(self) -> None:
+        """Все поля формы получают классы Bootstrap, чекбокс — form-check-input."""
+        response = self.client.get(reverse("catalog:product_create"))
+        content = response.content.decode()
+
+        self.assertIn("form-control", content)
+        self.assertIn("form-select", content)
+
+
+class ProductValidationTests(TestCase):
+    """Проверки запрещённых слов и цены в форме продукта."""
+
+    def setUp(self) -> None:
+        """Создать категорию для формы."""
+        self.category = Category.objects.create(name="Аксессуары", description="Разное")
+
+    def _post(self, name: str, description: str, price: str = "100.00") -> object:
+        """Отправить форму с переданными значениями."""
+        return self.client.post(
+            reverse("catalog:product_create"),
+            {"name": name, "description": description, "category": self.category.pk, "price": price},
+        )
+
+    def test_forbidden_word_in_name(self) -> None:
+        """Запрещённое слово в названии блокирует создание (регистр не важен)."""
+        response = self._post("Лучшее Казино", "Обычное описание")
+
+        self.assertContains(response, "запрещённые слова")
+        self.assertContains(response, "казино")
+        self.assertEqual(Product.objects.count(), 0)
+
+    def test_forbidden_word_in_description(self) -> None:
+        """Запрещённое слово в описании блокирует создание."""
+        response = self._post("Обычный товар", "Здесь КРИПТА и биржа")
+
+        self.assertContains(response, "запрещённые слова")
+        self.assertEqual(Product.objects.count(), 0)
+
+    def test_allowed_text_passes(self) -> None:
+        """Обычный текст проходит валидацию."""
+        response = self._post("Смартфон", "Хороший смартфон для работы")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Product.objects.count(), 1)
+
+    def test_negative_price(self) -> None:
+        """Отрицательная цена не проходит валидацию с понятным сообщением."""
+        response = self._post("Смартфон", "Хороший смартфон", price="-10.00")
+
+        self.assertContains(response, "Цена не может быть отрицательной или равной нулю")
+        self.assertEqual(Product.objects.count(), 0)
+
+
+class ProductUpdateDeleteTests(TestCase):
+    """Проверки редактирования и удаления товара."""
+
+    def setUp(self) -> None:
+        """Создать категорию и товар."""
+        self.category = Category.objects.create(name="Ноутбуки", description="ПК")
+        self.product = Product.objects.create(
+            name="IdeaPad 5",
+            description="Ноутбук для учёбы",
+            category=self.category,
+            price="64999.00",
+        )
+
+    def test_update_page(self) -> None:
+        """Форма редактирования открывается с данными товара."""
+        response = self.client.get(reverse("catalog:product_update", args=[self.product.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Редактирование товара")
+        self.assertContains(response, "IdeaPad 5")
+
+    def test_update_product(self) -> None:
+        """После редактирования товар сохраняется и открывается его страница."""
+        response = self.client.post(
+            reverse("catalog:product_update", args=[self.product.pk]),
+            {
+                "name": "IdeaPad 5 Pro",
+                "description": "Обновлённый ноутбук",
+                "category": self.category.pk,
+                "price": "69999.00",
+            },
+        )
+
+        self.product.refresh_from_db()
+        self.assertRedirects(response, f"/products/{self.product.pk}/")
+        self.assertEqual(self.product.name, "IdeaPad 5 Pro")
+        self.assertEqual(str(self.product.price), "69999.00")
+
+    def test_delete_page(self) -> None:
+        """Страница подтверждения удаления открывается."""
+        response = self.client.get(reverse("catalog:product_delete", args=[self.product.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Удалить товар?")
+
+    def test_delete_product(self) -> None:
+        """Удаление убирает товар и возвращает на главную."""
+        response = self.client.post(reverse("catalog:product_delete", args=[self.product.pk]))
+
+        self.assertRedirects(response, reverse("catalog:home"))
+        self.assertFalse(Product.objects.filter(pk=self.product.pk).exists())
