@@ -3,11 +3,23 @@
 from io import StringIO
 
 from django.contrib import admin
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 
 from catalog.models import Category, Product
+
+
+def create_logged_in_user(test_case: TestCase) -> object:
+    """Создать пользователя и авторизовать его в клиенте теста."""
+    user = get_user_model().objects.create_user(
+        username="user@example.com",
+        email="user@example.com",
+        password="secret12345",
+    )
+    test_case.client.force_login(user)
+    return user
 
 
 class CatalogPagesTests(TestCase):
@@ -114,7 +126,8 @@ class ProductPagesTests(TestCase):
     """Проверки списка товаров и страницы товара."""
 
     def setUp(self) -> None:
-        """Создать категорию и товар с длинным описанием."""
+        """Создать пользователя, категорию и товар с длинным описанием."""
+        create_logged_in_user(self)
         self.category = Category.objects.create(name="Смартфоны", description="Телефоны")
         self.product = Product.objects.create(
             name="Galaxy S25",
@@ -169,7 +182,8 @@ class ProductCreateTests(TestCase):
     """Проверки формы создания товара."""
 
     def setUp(self) -> None:
-        """Создать категорию для формы."""
+        """Создать пользователя и категорию для формы."""
+        create_logged_in_user(self)
         self.category = Category.objects.create(name="Ноутбуки", description="ПК")
 
     def test_form_page(self) -> None:
@@ -236,7 +250,8 @@ class ProductValidationTests(TestCase):
     """Проверки запрещённых слов и цены в форме продукта."""
 
     def setUp(self) -> None:
-        """Создать категорию для формы."""
+        """Создать пользователя и категорию для формы."""
+        create_logged_in_user(self)
         self.category = Category.objects.create(name="Аксессуары", description="Разное")
 
     def _post(self, name: str, description: str, price: str = "100.00") -> object:
@@ -280,7 +295,8 @@ class ProductUpdateDeleteTests(TestCase):
     """Проверки редактирования и удаления товара."""
 
     def setUp(self) -> None:
-        """Создать категорию и товар."""
+        """Создать пользователя, категорию и товар."""
+        create_logged_in_user(self)
         self.category = Category.objects.create(name="Ноутбуки", description="ПК")
         self.product = Product.objects.create(
             name="IdeaPad 5",
